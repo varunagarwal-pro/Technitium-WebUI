@@ -624,8 +624,11 @@ honours_www_variable() {
 }
 
 web_base() { [ -n "$WEB_URL" ] && printf '%s' "${WEB_URL%/}" || printf 'http://127.0.0.1:5380'; }
-web_answers() { command -v curl >/dev/null 2>&1 && curl -s -o /dev/null --max-time 5 "$(web_base)/"; }
-web_serves() { curl -sf -o /dev/null --max-time 5 "$(web_base)/$1"; }
+# -k: these only ask the server being installed on which file it serves, and an
+# HTTPS console usually carries a certificate for its own name or a private CA,
+# never for 127.0.0.1 (#43). Nothing is sent and nothing read back is trusted.
+web_answers() { command -v curl >/dev/null 2>&1 && curl -sk -o /dev/null --max-time 5 "$(web_base)/"; }
+web_serves() { curl -skf -o /dev/null --max-time 5 "$(web_base)/$1"; }
 
 random_name() {
   { od -An -N8 -tx1 /dev/urandom 2>/dev/null || printf '%s %s' "$$" "$(date +%s)"; } | tr -d ' \n'
@@ -1180,6 +1183,7 @@ resolve_target() {
     # Publishing happens before the drop-in is written, so the single restart
     # can only point at a complete console.
     if managed_systemd_possible; then
+      [ "$ACTION" != "install" ] || require_web_check "$MANAGED_UNIT"
       WWW_DIR="$CONSOLE_DIR"; MODE="side-by-side"; MANAGE_SYSTEMD="yes"
       secure_tree "$WWW_DIR"
       refuse_links "$WWW_DIR"
@@ -1369,6 +1373,20 @@ managed_dropin_is_ours() {
   [ "$md_actual" = "$md_expected" ]
 }
 
+# A managed install or uninstall restarts the service once and then asks the web
+# console for a file to know it worked. Where the console does not answer before
+# that restart, nothing can confirm it afterwards, and the installer would undo a
+# change that had worked (#43: HTTPS on 443 and nothing on 5380). So it is asked
+# first, and a console that does not answer stops it before anything changes.
+require_web_check() { # unit
+  command -v curl >/dev/null 2>&1 || die "curl is needed to check the console after restarting $1.
+    Nothing was changed."
+  web_answers || die "the web console does not answer at $(web_base), where the console is
+    checked after restarting $1. Nothing was changed.
+    If it listens on another HTTP port or address (Settings > Web Service),
+    run this again with --url, for example --url http://127.0.0.1:80"
+}
+
 wait_for_managed_console() { # asset
   wf_i=0
   while [ "$wf_i" -lt 30 ]; do
@@ -1407,7 +1425,7 @@ activate_managed_systemd() { # asset
     return 0
   fi
 
-  warn "The service did not come back on the dedicated console. Rolling back."
+  warn "The service did not serve the dedicated console at $(web_base) within 30 seconds. Rolling back."
   rm -f "$MANAGED_DROPIN"
   rmdir "$(dirname "$MANAGED_DROPIN")" 2>/dev/null || true
   systemctl daemon-reload >/dev/null 2>&1 || true
@@ -1462,6 +1480,7 @@ if [ "$ACTION" = "uninstall" ]; then
     Not removing an administrator's service configuration. Restore its original
     two lines or remove the console manually. Nothing was changed."
 
+      require_web_check "$RECORDED_UNIT"
       confirm "Remove the systemd drop-in and restart $RECORDED_UNIT on its stock console?"
       carry_custom_lists "$WWW_DIR" "$stock"
       rm -f "$RECORDED_DROPIN"
