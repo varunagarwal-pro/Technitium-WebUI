@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 
 import { PermissionButton } from '../../ui/PermissionButton'
 import { Button } from '../../ui/Button'
 import { guardedLeave, useLeaveGuard } from '../../app/leave-guard'
-import { toTrail } from '../../app/route'
+import { navigateTo, toTrail } from '../../app/route'
 import { SectionHeader } from '../../ui/SectionHeader'
 import { useSectionInView } from '../../ui/useSectionInView'
 import { BlockAnchors } from '../../ui/PanelForm'
@@ -206,10 +206,14 @@ export function Settings({
   const [remembered, setNode] = useState<string | null>(() =>
     localStorage.getItem('settingsClusterNode'),
   )
-  const node = selectedNode(remembered, clusterInitialised, nodes)
+  /* Blocking › Settings (deviation 24) holds cluster parameters only, so with a node
+     chosen its save sent none of them and still said "Settings Saved!" (issue #42).
+     There it always talks to the cluster, offers no selector, and leaves the choice
+     Settings remembers alone. */
+  const node = only != null ? (clusterInitialised ? 'cluster' : '') : selectedNode(remembered, clusterInitialised, nodes)
   useEffect(() => {
-    localStorage.setItem('settingsClusterNode', node)
-  }, [node])
+    if (only == null) localStorage.setItem('settingsClusterNode', node)
+  }, [node, only])
 
   /*
   Two pieces of upstream's global state this screen reads and writes.
@@ -386,8 +390,17 @@ export function Settings({
 
     if (result.error) {
       const { title, text, tab } = result.error
-      setNotice({ type: 'warning', title, text })
       const target = tab as SubTab
+      /* Blocking › Settings draws one pane, so the jump below cannot reach a field
+         in another (a value the server left empty, issue #42): the warning carries
+         the way to it, in Settings. The words of the button are OURS. */
+      const away = only != null && target !== only.pane
+      setNotice({
+        type: 'warning',
+        title,
+        text,
+        ...(away ? { action: { label: `Open Settings › ${target}`, run: () => navigateTo({ section: 'settings', sub: target }) } } : {}),
+      })
       setJump({ tab: target, from: valid })
       onSubChange?.(target)
       return
@@ -544,14 +557,16 @@ export function Settings({
         title={only?.title ?? active}
         actions={
           <>
-            <ClusterNodeSelect
-              nodes={nodes}
-              initialised={clusterInitialised}
-              aggregate
-              value={node}
-              onChange={(v) => guardedLeave(null, () => setNode(v))}
-              label="Cluster Node"
-            />
+            {only == null && (
+              <ClusterNodeSelect
+                nodes={nodes}
+                initialised={clusterInitialised}
+                aggregate
+                value={node}
+                onChange={(v) => guardedLeave(null, () => setNode(v))}
+                label="Cluster Node"
+              />
+            )}
             {/*
             The three verbs that are not the form's live in the header, where every
             screen keeps its actions; Save Settings stays in the bar at the foot.

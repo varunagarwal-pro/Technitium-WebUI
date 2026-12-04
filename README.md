@@ -19,10 +19,10 @@ that works on your phone.
 |---|---|
 | ![The dashboard](docs/screenshots/dashboard.png) | ![Clients, with one client open](docs/screenshots/clients.png) |
 
-**Latest release: [v1.4.4](https://github.com/byGarcia/technitium-console/releases/latest) for
-Technitium DNS Server 15.5.x and 15.6.x**, with a display time zone of your choosing, bar or donut
-breakdowns on the Dashboard, and the Docker image saying why a server that redirects to HTTPS
-turned it away.
+**Latest release: [v1.4.5](https://github.com/byGarcia/technitium-console/releases/latest) for
+Technitium DNS Server 15.5.x and 15.6.x**, with Blocking › Settings saving in a cluster again, and
+the one-line installer saying what to pass when your web console is not on port 5380 instead of
+rolling back.
 [What's new](CHANGELOG.md) · [Which console for which server](CHANGELOG.md#which-version-for-which-server) · [Installing](#installing) · [Technitium in Docker](#docker)
 
 It replaces the console the server ships with. Install it and the DNS service behaves exactly as
@@ -254,8 +254,19 @@ this command, run on a Docker host, prints the exact steps for your containers.
 
 On Technitium 15.5 or later with systemd, it gives the console its own folder
 and configures the detected service automatically. **The first install restarts
-the DNS service once** to switch folders; updates do not restart it. On older
-versions or with `--no-configure-service`, it asks the running server for its
+the DNS service once** to switch folders; updates do not restart it. It checks
+the console at `http://127.0.0.1:5380` before and after that restart, and stops before changing
+anything when nothing answers there. If your web console listens on another port or address,
+say where:
+
+```sh
+curl -sSL https://raw.githubusercontent.com/byGarcia/technitium-console/main/install.sh | sudo sh -s -- --url http://127.0.0.1:80
+```
+
+An HTTPS address works too (`--url https://127.0.0.1:443`): the check does not require the
+certificate to be issued for `127.0.0.1`.
+
+On older versions or with `--no-configure-service`, it asks the running server for its
 web root, saves the console you have now, and replaces it without a restart.
 To go back at any point:
 
