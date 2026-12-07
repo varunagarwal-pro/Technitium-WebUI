@@ -1,13 +1,15 @@
-import { useState, type KeyboardEvent } from 'react'
+import { useContext, useState, type KeyboardEvent } from 'react'
+import { ListSizesContext, sizeOf, sizeReadText, sizeText } from '../../blocking/list-sizes'
 import { Button } from '../../../ui/Button'
 import { CodeArea } from '../../../ui/CodeArea'
-import { Input, Select } from '../../../ui/Field'
+import { ExpandAll, ExpandGroup, useDetails } from '../../../ui/ExpandAll'
+import { Field, Input, Select } from '../../../ui/Field'
 import { Icon } from '../../../ui/Icon'
 import { Panel, Body } from '../../../ui/Panel'
 import { Radios } from '../../../ui/PanelForm'
 import { Tag } from '../../../ui/Tag'
 import { UrlText } from '../../../ui/UrlText'
-import type { ListKind, ListRow } from './config-model'
+import type { ListKind, ListPatch, ListRow } from './config-model'
 import type { Problem } from './validate'
 import { FieldMessages, counted, fieldAttrs, fieldStyles, problemsAt } from './EditorField'
 import styles from './ListsTable.module.css'
@@ -25,7 +27,11 @@ still apply.`; the row's `Block`, `Allow`, `Domains`, `Regex`, `AdBlock`, `Own a
 `Addresses for <url>`, where a second row with the same URL adds ` (2)` and a row with
 none says `empty URL`, so a row's name is always its own; `Empty: this list uses the group's addresses.`, `Use the group's answer`,
 `NXDOMAIN`, `These addresses`; `An allow list only has its URL.`; the count under the
-addresses.
+addresses; the details' field labels `URL` and `Note`, `Note for <url>` and `Saved in
+the config as a comment above this URL.`.
+
+A row's note is what the comments by its URL say (for #45, `config-model.ts`): under
+the URL in the row, always drawn, and a field of its own in the details.
 
 A row with a problem it may draw opens by itself, or the message would be in a closed
 row while the save bar counts it. It does not close again while it is being fixed:
@@ -57,23 +63,28 @@ function rowNames(rows: ListRow[]): string[] {
   })
 }
 
-type RowPatch = Partial<Pick<ListRow, 'url' | 'answer' | 'addresses'>>
+type RowPatch = ListPatch
 
-export function ListsTable({
-  lists,
-  problems,
-  showProblems,
-  onAddList,
-  onChangeList,
-  onRemoveList,
-}: {
+interface ListsProps {
   lists: ListRow[]
   problems: Problem[]
   showProblems: boolean
   onAddList: (kind: ListKind, url: string) => void
   onChangeList: (listId: string, patch: RowPatch) => void
   onRemoveList: (listId: string) => void
-}) {
+}
+
+/* The panel's rows are not a `ui/Table`, so they are their own group for the
+   panel's `Expand all` (`ui/ExpandAll`). */
+export function ListsTable(props: ListsProps) {
+  return (
+    <ExpandGroup>
+      <Lists {...props} />
+    </ExpandGroup>
+  )
+}
+
+function Lists({ lists, problems, showProblems, onAddList, onChangeList, onRemoveList }: ListsProps) {
   const [kind, setKind] = useState<ListKind>('blockListUrls')
   const [url, setUrl] = useState('')
 
@@ -95,7 +106,7 @@ export function ListsTable({
   }
 
   return (
-    <Panel title="Lists">
+    <Panel title="Lists" actions={<ExpandAll label />}>
       <Body>
         <div className={styles.add}>
           <Select aria-label="Kind of list" value={kind} onChange={(e) => setKind(e.target.value as ListKind)}>
@@ -154,13 +165,17 @@ function Row({
   onChange: (patch: RowPatch) => void
   onRemove: () => void
 }) {
-  const [asked, setAsked] = useState(false)
   const kind = KINDS.find((k) => k.key === row.kind)
   const isBlock = kind?.tone === 'block'
 
   const urlShown = problemsAt(problems, row.id, 'url', showProblems)
   const addressesShown = problemsAt(problems, row.id, 'addresses', showProblems)
-  const open = asked || urlShown.length > 0 || addressesShown.length > 0
+  /* Open because it was asked for, by its chevron or by the panel's `Expand all`,
+     or held open by a message one of its fields has to show. */
+  const [open, setAsked] = useDetails({ held: urlShown.length > 0 || addressesShown.length > 0 })
+  /* What the server's log says the list holds (deviation 57, `blocking/list-sizes.ts`):
+     for the URL as it is saved, so a row whose URL is being edited shows none. */
+  const size = sizeOf(useContext(ListSizesContext), 'app', row.url)
 
   /* Normally only for `These addresses`, and for anything a message has to be drawn
      under: a problem on a field that is not there is a problem nobody can see. */
@@ -183,6 +198,7 @@ function Row({
           {row.url.trim() === '' ? 'Empty URL' : <UrlText url={row.url} />}
         </span>
         {row.answer !== 'group' && <Tag>Own answer</Tag>}
+        {size != null && <span className={styles.size}>{sizeText(size)}</span>}
         <span className={styles.actions}>
           <Button size="sm" icon aria-label={`Remove ${name}`} onClick={onRemove}>
             <Icon name="trash" size={14} />
@@ -192,19 +208,43 @@ function Row({
           </Button>
         </span>
       </div>
+      {row.note.trim() !== '' && <p className={styles.note}>{row.note}</p>}
       {open && (
         <div className={styles.details}>
-          <div>
-            <Input
-              mono
-              aria-label={`URL of ${name}`}
-              className={fieldStyles.input}
-              value={row.url}
-              onChange={(e) => edit({ url: e.target.value })}
-              {...fieldAttrs(row.id, 'url', urlShown)}
-            />
-            <FieldMessages target={row.id} field="url" shown={urlShown} />
-          </div>
+          {/* Two text fields need telling apart: each has its label on screen, and the
+              name it goes by still says whose it is. */}
+          <Field label="URL" id={fieldAttrs(row.id, 'url', urlShown).id}>
+            {() => (
+              <>
+                <Input
+                  mono
+                  aria-label={`URL of ${name}`}
+                  className={fieldStyles.input}
+                  value={row.url}
+                  onChange={(e) => edit({ url: e.target.value })}
+                  {...fieldAttrs(row.id, 'url', urlShown)}
+                />
+                <FieldMessages target={row.id} field="url" shown={urlShown} />
+              </>
+            )}
+          </Field>
+          <Field label="Note">
+            {(id) => (
+              <>
+                <Input
+                  id={id}
+                  aria-label={`Note for ${name}`}
+                  className={fieldStyles.input}
+                  value={row.note}
+                  onChange={(e) => edit({ note: e.target.value })}
+                />
+                <p className={styles.help}>Saved in the config as a comment above this URL.</p>
+              </>
+            )}
+          </Field>
+          {size != null && (
+            <p className={styles.help}>{`Last read ${sizeReadText(size)}: ${sizeText(size)}.`}</p>
+          )}
           {isBlock ? (
             <div className={styles.radios} role="radiogroup" aria-label={`Answer for ${name}`}>
               <Radios

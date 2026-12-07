@@ -469,6 +469,18 @@ Write down here whatever you find. What is already known:
   with no matching interface reports `interfaceAddress: "0.0.0.0"`. A reservation
   inside an exclusion range is still handed out. Checked live against v15.6.1 on
   2026-11-06 with real DHCP clients.
+- **The Dashboard's period outlives a change of tab, not a reload.** Upstream's tabs
+  are hidden, never destroyed: the period radio and the two dates of Custom stay as
+  they were left and are read again when the tab comes back (main.js:268, :631-646).
+  Nothing stores them, so a reload starts on Last Hour. Here a section is unmounted
+  when another opens, so the Dashboard keeps them in the page's memory
+  (`app/while-open.ts`), and Clients keeps its own period the same way.
+- **The apps read their config skipping comments.** Every stock app that reads a
+  `dnsApp.config` parses it with `JsonCommentHandling.Skip`
+  (Apps/AdvancedBlockingApp/App.cs:47, Apps/QueryLogsSqliteApp/App.cs:42, and
+  `ReadCommentHandling` in Apps/LogExporterApp/AppConfig.cs:95), and the server
+  stores the text as sent, so `apps/config/get` gives the comments back. Trailing
+  commas are not allowed.
 - **`dnsClient/resolve` with validation on can answer a failed validation with
   the DNSKEY/RRSIG datagram** carried by the exception, plus `warningMessage`: an A
   query for `dnssec-failed.org` gets DNSKEY records back. `rawResponses` are whole
@@ -1171,7 +1183,9 @@ contract and SECURITY.md.
       card says it.
     - **App Config's editor numbers its lines and says whether the text is JSON**
       (`Valid JSON`, or `Not valid JSON:` and the browser's reason). It only
-      informs: Save sends the text as typed, valid or not.
+      informs: Save sends the text as typed, valid or not. A file that is JSON once
+      its comments are set aside says `Valid JSON, with comments`, since the apps
+      skip them (`json-comments.ts`).
     - Two that predate 2026-11-06 and are registered here because they were never
       written down: the header button says `Install from file` where upstream says
       `Install`, and with no app installed the table's place holds a region empty
@@ -1600,7 +1614,8 @@ contract and SECURITY.md.
     - **the header**: `Clients`, a subtitle (`CLIENTS_SUBTITLE`) and the Dashboard's five fixed
       periods (no Custom) with Last Hour's live dot, read again a minute after each answer,
       never with a hidden tab (the clients do not move with the live counters, deviation 5);
-      the cluster node selector with the Dashboard's node memory (`dashboardClusterNode`);
+      the period chosen is kept while the console stays open, as the Dashboard's is
+      (`app/while-open.ts`); the cluster node selector with the Dashboard's node memory (`dashboardClusterNode`);
     - **a strip** of four cells: `Clients` (`totalClients` of `stats/get`), `Most Active` (the
       first of the period's Top Clients, its queries and share of `totalQueries`), `Most
       Blocked` and `Blocked Share`, both from the log sample;
@@ -2090,9 +2105,16 @@ contract and SECURITY.md.
     - **it never rebuilds the document.** `json-tree.ts` keeps key order and the lexeme of every
       number and string; `serializeConfig` patches only the paths that changed. With nothing
       changed, Save sends back the text the server gave, byte for byte;
-    - **it refuses what it cannot keep**, and says why: not JSON, comments, trailing commas,
-      repeated keys, a known property of another type, or a list value a line of text could not
-      return as it was. Then only `Edit as JSON` is offered;
+    - **it refuses what it cannot keep**, and says why: not JSON, a comment between a key and
+      its value, trailing commas, repeated keys, a known property of another type, or a list
+      value a line of text could not return as it was. Then only `Edit as JSON` is offered;
+    - **it keeps the comments** (2026-12-07): the app skips them (App.cs:47), so a config may
+      carry them. `json-tree.ts` hangs each one from what it stands by (above a member or an
+      item, after it on its line, before a closing bracket, around the document) and a save
+      writes it back there, whatever else changed. The comments by a list URL are that row's
+      `Note`, shown under the URL and edited in its details: left as read they go back as
+      written, typed they become one `//` line above the URL. A removed row, member or line
+      takes its comments with it. Every other comment is kept and shown nowhere;
     - **versions:** the app's class identifies it, not its name. Below 10.0 it is JSON only. Above
       11.2.1 it edits with a note, and what it does not recognise is kept;
     - **before writing it reads the config again**, and writes nothing if it changed;
@@ -2368,6 +2390,44 @@ contract and SECURITY.md.
       (`display_timezone`), sends no call and changes no setting;
     - **the instants sent are the same.** A From or To typed in the chosen zone is sent as the
       instant it names in that zone, so the server is asked for the span that was read on screen.
+
+56. **`Expand all` and `Collapse all`** (Adrián's decision, 2026-12-07, asked for in #45;
+    `ui/ExpandAll.tsx`). Upstream has no row that folds, so it has nothing to open at once. Every
+    table whose rows fold their secondary fields under a `Details` chevron carries one button in
+    the header cell over those chevrons, and the Lists panel of the Advanced Blocking editor
+    carries it in its header, with its name written. Its limits, and crossing one is a bug:
+    - **it is the interface and nothing else.** No call is made and nothing is kept: a reload
+      starts with every row closed, as before;
+    - **the row's own chevron is untouched.** The button is a second way to press them all;
+    - **it says what it will do.** `Collapse all` only while every row is open, `Expand all`
+      otherwise, a table half open included. A row that arrives after a press (the next page, a
+      refresh) starts as that press left the others;
+    - **disabled, never hidden**, in a table with no row to open.
+    A new table with a `Details` chevron takes it too: `useDetails()` in the row and `ExpandAll`
+    in the header cell. Its words, OURS: `Expand all` and `Collapse all`.
+
+57. **What each list holds, read from the server's log** (Adrián's decision, 2026-12-07, asked for
+    in #45; `screens/blocking/list-sizes.ts`). Upstream shows one total for all the lists and no
+    figure per list, and no endpoint answers one. The server writes it in its log each time it
+    reads a list (BlockListZoneManager.cs:463; Apps/AdvancedBlockingApp/App.cs:1452, 1540 and
+    1676). Blocking › Lists draws it in a `Domains` column, and the Lists panel of the Advanced
+    Blocking editor at the end of each row; both say when it was read in the row's details. Its
+    limits, and crossing one is a bug:
+    - **the read is bounded.** `logs/list`, then `logs/download` for the newest days first: at
+      most 14 files, the first 2 MB of each and 8 MB in all, stopping once every list has its
+      line. It is kept for five minutes while the console stays open, and read again after a Save
+      or an Update Now;
+    - **partial by design.** A list is read at startup and when its file changes at the origin,
+      so one with no line in what was read has no figure: an em dash in the column, nothing in
+      the editor. The column is only drawn once one list has a figure;
+    - **never without its time.** The figure's date is in the row's details: the console's own
+      date and age for a `UTC` stamp, the stamp as written and `server time` for a `Local` one,
+      which carries no offset;
+    - **it is free text, not an API.** A release that words the line differently draws no figure,
+      and nothing else changes;
+    - **only with `Logs.View`**, and only for a list that is saved and switched on. Without the
+      permission or with logging off, the screen is the one it was and nothing is said.
+    Its words, OURS: `Domains`, `Last read`, `server time`, `N domains` and `N patterns`.
 
 ## Four constraints the server imposes
 

@@ -24,6 +24,33 @@ service. On Docker, pull the image again: see [Docker](README.md#docker).
 
 ---
 
+## Unreleased
+
+### Added
+
+- **Comments in the Advanced Blocking visual editor.** The app has always accepted `//` and
+  `/* */` comments in its config, but the visual editor refused such a config and left only
+  `Edit as JSON`. It now opens it, and a save puts every comment back beside what it stood by.
+  The comment by a list URL shows under the URL as that list's note, and `Note` in the list's
+  details writes or changes it.
+- **Expand all.** Every table whose rows open with a `Details` chevron has one button over
+  those chevrons that opens them all, and closes them all once they are open: Query Logs, the
+  block lists, DHCP scopes and leases, Cache, Apps, the Administration tables and the lists of
+  the Advanced Blocking editor.
+- **How many domains each list holds.** Blocking › Lists has a `Domains` column, and each list of
+  the Advanced Blocking editor shows its count, with the time the server last read the list in
+  the row's details. The server only writes that figure in its log, so the console reads the
+  recent log for it: it needs the Logs permission and logging switched on, and a list the server
+  has not read in the last two weeks shows no figure.
+
+### Fixed
+
+- **The period on the Dashboard and on Clients.** Opening another section and coming back
+  returned both pages to Last Hour. They now come back on the period that was chosen, and the
+  Dashboard on its custom range, for as long as the console stays open, as the stock console does.
+- **App Config and comments.** The line under the editor called a config with comments
+  `Not valid JSON`, although every stock app reads it. It now says `Valid JSON, with comments`.
+
 ## v1.4.5 (2026-12-03)
 
 **Two fixes: Blocking › Settings saves in a cluster, and the one-line installer says why it cannot
