@@ -12,12 +12,12 @@
 
 ## 🧭 1. Architectural Overview & Philosophy
 
-The branching strategy for `Technitium-WebUI` follows the **SentinelLabs Unified 5-Role Branch Standard (Tier C)** documented in [`D:\SentinelLabs\Docs\Upstream-Sync-Manual.md`](../../../Docs/Upstream-Sync-Manual.md):
+The branching strategy for `Technitium-WebUI` follows the **SentinelLabs Branch Standard (mirror-only)** documented in [`D:\SentinelLabs\Docs\Upstream-Sync-Manual.md`](../../../Docs/Upstream-Sync-Manual.md) section 0:
 
-1. **`upstream-mirror`** *(Read-Only Pristine Mirror)*: Fast-forwarded replica of `byGarcia/technitium-console`. Zero local commits.
-2. **`custom`** *(Sovereign Customizations)*: Based directly on `upstream-mirror`, holding **only** our long-lived SentinelLabs customizations (replaces legacy `sentinel-customizations`).
-3. **`feat/*` / `fix/*` & `upstream-try-merge`** *(Disposable)*: Short-lived branches for upstream PRs or trial merges, deleted upon merge.
-4. **`main`** *(Integrated Production Branch)*: `upstream-mirror` + `custom` + any approved feature branches. Built, tested, and deployed directly to `/opt/technitium/technitium-console` across Mumbai, Phoenix, and Oregon (replaces retired `deploy/sentinel-console`).
+1. **`upstream-mirror`** *(Read-Only Pristine Mirror)*: Fast-forward-only replica of `byGarcia/technitium-console`. No edits, commits, PRs or merges ever.
+2. **`custom`** *(Sovereign Customizations)*: Based on `upstream-mirror`, holding **only** our long-lived SentinelLabs customizations. No PRs; unrelated to sync.
+3. **`feat/*` / `fix/*` / `perf/*`** *(Topic branches)*: Based on `upstream-mirror`; carry changes and the upstream PRs. Accepted → deleted; rejected → merged into `custom`, then deleted. There is no `upstream-try-merge` any more.
+4. **`main`** *(Integrated Production Branch)*: `upstream-mirror` + topic branches + `custom`, merges only, never direct edits or PRs. Built, tested, and deployed directly to `/opt/technitium/technitium-console` across Mumbai, Phoenix, and Oregon (replaces retired `deploy/sentinel-console`).
 
 ```mermaid
 flowchart TD
@@ -60,7 +60,8 @@ flowchart TD
 
 ## 🔄 4. Upstream Sync & Release Workflow
 
-1. **Sync Mirror:** Fast-forward `upstream-mirror` when upstream releases a new version.
-2. **Rebase `custom`:** Rebase `custom` onto `upstream-mirror` so `custom` always stays clean and contains only sovereign changes.
-3. **Integrate `main`:** Merge `upstream-mirror` and `custom` into `main`, run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`.
-4. **Deploy Fleet:** Deploy `dist/` from `main` to Mumbai, Phoenix, and Oregon.
+1. **Sync Mirror:** The engine fast-forwards `upstream-mirror` (never by hand).
+2. **Topic branches:** Accepted upstream PR → delete the branch; otherwise rebase it onto `upstream-mirror` (rejected → merge into `custom`, then delete).
+3. **Rebase `custom`:** Rebase `custom` onto `upstream-mirror` so it contains only sovereign changes. Never merge `main` into `custom`.
+4. **Integrate `main`:** Merge `upstream-mirror`, the topic branches and `custom` into `main`, run `npm run lint`, `npm run typecheck`, `npm test`, and `npm run build`.
+5. **Deploy Fleet:** Deploy `dist/` from `main` to Mumbai, Phoenix, and Oregon.
