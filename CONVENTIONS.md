@@ -2429,6 +2429,43 @@ contract and SECURITY.md.
       permission or with logging off, the screen is the one it was and nothing is said.
     Its words, OURS: `Domains`, `Last read`, `server time`, `N domains` and `N patterns`.
 
+58. **Query Logs opens with the newest queries** (Adrián's decision, 2026-12-11, asked for in
+    #50; `screens/logs/QueryLogs.tsx`). Upstream's tab only fills its app list on opening
+    (`refreshQueryLogsTab()` with no argument, index.html:3405) and queries when Query is pressed
+    or when it arrives from `showQueryLogs` (logs.js:662). Here the screen runs the query once on
+    arrival. Its limits, and crossing one is a bug:
+    - **it is Query, pressed once.** The same call with the form as Reset leaves it: the first
+      logging app and its first class, page 1, newest first, the saved page size, no filters.
+      Nothing is sent that Query would not send;
+    - **only when nothing else decides the query.** A `showQueryLogs` jump and a query in the
+      address bar run theirs, as before, and nothing more;
+    - **no logging app, no call.** The form stays as it was, and Query's alert pointing at Apps
+      is still Query's;
+    - **once.** Live Update, the pager and a node change behave as they did after a Query.
+
+59. **Each Advanced Blocking group has a header of its own** (Adrián's decision, 2026-12-11, asked
+    for in #49; `screens/apps/advanced-blocking/GroupEditor.tsx`). Upstream has only a JSON box
+    for this app, so the layout is ours; the change is that a group's name and `Delete group` sit
+    above its panels, under a rule in the accent, with the name at `--t-6` and `Group` in small
+    caps over it, and more air before it than between the group's own panels. The first panel
+    is titled `Group settings`. Interface only: no call, field or validation changed. Its words,
+    OURS: `Group` and `Group settings`.
+
+60. **A group's lists can be edited as text** (Adrián's decision, 2026-12-11, asked for in #51;
+    `screens/apps/advanced-blocking/ListsAsText.tsx`, `lists-text.ts`, `replaceLists` in
+    `config-model.ts`). Upstream has only a JSON box for this app, so this is one more way into
+    the editor of deviation 45 and it writes nothing that the editor could not already write:
+    - **one kind at a time**, from `Edit as text` in the Lists panel, opening on the kind the add
+      row has chosen. One URL per line; the `//` lines above a URL are its note, as in the config.
+      Blank lines are skipped, and a line pasted from the JSON may keep its quotes and comma;
+    - **nothing reaches the group until `Apply`**, and then only the kinds whose URLs or notes
+      changed. After that it is an unsaved change for the save bar, validated as any other;
+    - **a URL already in that kind keeps its row** (the first one not yet taken): its own answer,
+      its addresses, its place in the document and, if its note was left as shown, its comments
+      as written. Every other URL is a new row, and a row whose URL is gone is removed;
+    - **a note with no URL under it** is said under the text and not kept.
+    Its words, OURS, are in the header comment of `ListsAsText.tsx`.
+
 ## Four constraints the server imposes
 
 These are not preferences: break them and the console works in development and

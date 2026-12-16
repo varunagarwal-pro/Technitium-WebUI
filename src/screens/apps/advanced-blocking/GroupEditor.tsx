@@ -10,7 +10,7 @@ import { Radios } from '../../../ui/PanelForm'
 import type { GroupModel, ListKind, ListPatch, TextList } from './config-model'
 import type { Problem } from './validate'
 import { FieldMessages, counted, fieldAttrs, fieldStyles, problemsAt } from './EditorField'
-import { ListsTable } from './ListsTable'
+import { ListsTable, type ListsChange } from './ListsTable'
 import styles from './GroupEditor.module.css'
 
 /*
@@ -19,7 +19,8 @@ the page reads them, then the line about the properties the editor keeps untouch
 `Delete group` only reports the click: the confirmation is the page's.
 
 Every word here is OURS (upstream has only a JSON box for this app):
-- `Unnamed`, for the title of a group with no name; `Delete group`;
+- `Group` over the group's name, `Unnamed` for a group with no name; `Delete group`;
+  `Group settings`, the first panel;
 - the rows `Group Name`, `Enable Blocking` under `Blocking`, `Clients` with `No client
   uses this group yet.`, `Answer With` with `NXDOMAIN` and `These addresses`,
   `Blocking Addresses`, `Allow TXT Blocking Report` under `Blocking Report`, and the
@@ -57,6 +58,7 @@ export function GroupEditor({
   onAddList,
   onChangeList,
   onRemoveList,
+  onReplaceLists,
 }: {
   group: GroupModel
   clients: string[]
@@ -68,6 +70,7 @@ export function GroupEditor({
   onAddList: (kind: ListKind, url: string) => void
   onChangeList: (listId: string, patch: ListPatch) => void
   onRemoveList: (listId: string) => void
+  onReplaceLists: (changes: ListsChange[]) => void
 }) {
   const [regexAsked, setRegexAsked] = useState(false)
   const shownAt = (field: string) => problemsAt(problems, group.id, field, showProblems)
@@ -86,15 +89,18 @@ export function GroupEditor({
 
   return (
     <div className={styles.stack}>
-      <Panel
-        title={group.name === '' ? 'Unnamed' : group.name}
-        groups2
-        actions={
-          <Button size="sm" variant="danger" lead="trash" onClick={onDelete}>
-            Delete group
-          </Button>
-        }
-      >
+      {/* Where one group ends and the next begins (deviation 59, asked for in #49): an
+          accent rule over the group, its name a step up, and `Delete group` with it. */}
+      <header className={styles.head}>
+        <div className={styles.headText}>
+          <span className={styles.eyebrow}>Group</span>
+          <h2 className={styles.name}>{group.name === '' ? 'Unnamed' : group.name}</h2>
+        </div>
+        <Button size="sm" variant="danger" lead="trash" onClick={onDelete}>
+          Delete group
+        </Button>
+      </header>
+      <Panel title="Group settings" groups2>
         <Row
           label="Group Name"
           id={`ab-${group.id}-name`}
@@ -208,6 +214,7 @@ export function GroupEditor({
         onAddList={onAddList}
         onChangeList={onChangeList}
         onRemoveList={onRemoveList}
+        onReplaceLists={onReplaceLists}
       />
 
       {group.unknownKeys.length > 0 && (
