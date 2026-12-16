@@ -648,3 +648,8 @@ replaces. See [LICENSE](LICENSE).
 This is an independent project, not affiliated with or endorsed by Technitium.
 The Technitium name and logo belong to Technitium and are used here only to
 identify the software this console is built for.
+
+## Developers & Co-Developers
+
+- **Developer:** Varun Agarwal ([@varunagarwal-pro](https://github.com/varunagarwal-pro))
+- **Co-Developers:** Gemini, Claude, GitHub Copilot
